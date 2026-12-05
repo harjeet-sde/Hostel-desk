@@ -238,6 +238,23 @@ These checks validate code quality, types and production compilation. They do no
 - Use separate least-privilege database credentials where supported, enable database TLS when required, and maintain backups.
 - Before public or production use, add rate limiting, monitoring, backup/restore procedures and operational secret rotation.
 
+### Deploying on Vercel
+
+The MySQL pool is created on the first database-backed request, rather than when Next.js imports the API route modules. This allows the production build to complete without database secrets being present at build time. The database variables are still required when the deployed application handles database-backed requests.
+
+In the Vercel project, open **Settings → Environment Variables** and add the following for each environment you deploy (Production, Preview and/or Development):
+
+```text
+DB_HOST
+DB_PORT       (optional; defaults to 3306)
+DB_NAME
+DB_USER
+DB_PASSWORD
+DB_SSL        (set to true if the MySQL provider requires TLS)
+```
+
+Add `SMTP_USER`, `SMTP_APP_PASSWORD`, and `ADMIN_NOTIFICATION_EMAIL` as well if email notifications are required. After saving variables, redeploy so the deployment receives them. Confirm that the MySQL provider allows connections from the deployment environment. If variables are absent or the database is unreachable, `/api/health` returns HTTP 503 and database-backed features cannot operate even though the frontend build succeeds.
+
 ## Known limitations
 
 The current project has no email verification, password reset, file attachments, SMS, staff assignment, comments, status audit-history table, data export, or pagination beyond the latest 200 complaint rows. These are possible future extensions.

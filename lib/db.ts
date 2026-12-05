@@ -6,26 +6,44 @@ declare global {
   var hostelDeskSchemaReady: Promise<void> | undefined;
 }
 
+let localPool: Pool | undefined;
+
 function required(name: string): string {
   const value = process.env[name];
   if (!value) throw new Error(`Missing required environment variable: ${name}`);
   return value;
 }
 
-export const db = globalThis.hostelDeskPool ?? mysql.createPool({
-  host: required("DB_HOST"),
-  port: Number(process.env.DB_PORT || 3306),
-  database: required("DB_NAME"),
-  user: required("DB_USER"),
-  password: required("DB_PASSWORD"),
-  waitForConnections: true,
-  connectionLimit: 8,
-  queueLimit: 0,
-  timezone: "Z",
-  ssl: process.env.DB_SSL === "true" ? {} : undefined,
-});
+function getPool(): Pool {
+  if (globalThis.hostelDeskPool) return globalThis.hostelDeskPool;
+  if (localPool) return localPool;
 
-if (process.env.NODE_ENV !== "production") globalThis.hostelDeskPool = db;
+  localPool = mysql.createPool({
+    host: required("DB_HOST"),
+    port: Number(process.env.DB_PORT || 3306),
+    database: required("DB_NAME"),
+    user: required("DB_USER"),
+    password: required("DB_PASSWORD"),
+    waitForConnections: true,
+    connectionLimit: 8,
+    queueLimit: 0,
+    timezone: "Z",
+    ssl: process.env.DB_SSL === "true" ? {} : undefined,
+  });
+
+  if (process.env.NODE_ENV !== "production") globalThis.hostelDeskPool = localPool;
+  return localPool;
+}
+
+// Route modules are imported during `next build`, when runtime-only database
+// secrets may not be available. Defer pool creation until a handler uses it.
+export const db = new Proxy({} as Pool, {
+  get(_target, property) {
+    const pool = getPool();
+    const value = Reflect.get(pool, property, pool) as unknown;
+    return typeof value === "function" ? value.bind(pool) : value;
+  },
+});
 
 const ddl = [
   `CREATE TABLE IF NOT EXISTS users (
